@@ -541,11 +541,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1779274659,
-        "narHash": "sha256-17xHTPRKm+EIxuSBKRGADQQktznaKBYERzbqSUrrlsA=",
+        "lastModified": 1779556431,
+        "narHash": "sha256-9TadAo9mv2WpdqfGgzMjlowAFqPo+SyI2HNRgUjucdc=",
         "ref": "refs/heads/main",
-        "rev": "9eb8b04b3e9436a451c11a093056edb5638fca7e",
-        "revCount": 25,
+        "rev": "b4436223c99f8d096d3b9e66d5f68603313ed6e5",
+        "revCount": 26,
         "type": "git",
         "url": "https://forgejo.c3voc.de/voc/viri-matrix"
       },
