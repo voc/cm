@@ -43,6 +43,7 @@ keys:
   - &host_mqtt age1qczjncwewf4prezpyt7aagdwtwa6cwu4ckdkuy0gwemyyjsm7arqzsxs6h
   - &host_matrix age1x7wd0uyvqsdke0zna3zg7m2aj50l7mzllpt3d0g7eqan3clgvduqmq65ca
   - &host_monitoring age1zqw9f4nt8dep4zaypql4yyqr9l209hyyzd5dhr6glyqe3c3kgv2s962vte
+  - &host_erisvisionservices age1gtjqrsfsspdn4x9rqve4pc6y2wel4lh0whcx0k3sy4h2hc26l9csrs25k4
 
 creation_rules:
   - path_regex: hosts/tel/.*
@@ -157,6 +158,7 @@ creation_rules:
       - *host_mqtt
       - *host_matrix
       - *host_monitoring
+      - *host_erisvisionservices
 
   - path_regex: modules/(voc-relay|upload-server|upload-proxy|stream-transcode)/*
     key_groups:
@@ -309,4 +311,18 @@ creation_rules:
       - *admin_lukas2511
       - *admin_scientress
       - *host_monitoring
+
+  - path_regex: hosts/erisvisionservices/.*
+    key_groups:
+    - age:
+      - *admin_keepass
+      - *admin_hexchen
+      - *admin_jayjay
+      - *admin_derchris
+      - *admin_ember
+      - *admin_molly
+      - *admin_ischluff
+      - *admin_lukas2511
+      - *admin_scientress
+      - *host_erisvisionservices
 

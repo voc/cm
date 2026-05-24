@@ -1,6 +1,7 @@
 {
   ber1-wob = { ... }: { deployment.tags = [ "relays" "edge-relays" ]; };
   daffy-alb = { ... }: { deployment.tags = [ "transcoders" ]; };
+  erisvisionservices = { ... }: {};
   forgejo = { ... }: {};
   fra1-wob = { ... }: { deployment.tags = [ "relays" "edge-relays" ]; };
   ingest-alb = { ... }: { deployment.tags = [ "ingest" ]; };

@@ -122,6 +122,29 @@
         "type": "github"
       }
     },
+    "erisvisionservices": {
+      "inputs": {
+        "flake-utils": [
+          "flake-utils"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1779652138,
+        "narHash": "sha256-QG95jJeTDhmDamEDMA6sSMLPkWb6h2pxOFX4xW+gBnY=",
+        "ref": "refs/heads/main",
+        "rev": "0dd0075d12af14076877ab8eb7e5b0bc569fd85d",
+        "revCount": 3,
+        "type": "git",
+        "url": "https://forgejo.c3voc.de/voc/erisvisionservices"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://forgejo.c3voc.de/voc/erisvisionservices"
+      }
+    },
     "flake-compat": {
       "flake": false,
       "locked": {
@@ -448,6 +471,7 @@
         "alertmanager-mqtt": "alertmanager-mqtt",
         "authentik-nix": "authentik-nix",
         "disko": "disko",
+        "erisvisionservices": "erisvisionservices",
         "flake-compat": "flake-compat_3",
         "flake-utils": "flake-utils",
         "home-manager": "home-manager",

@@ -2,6 +2,11 @@
   description = "c3voc nixOS config management";
 
   inputs.nixpkgs.url = "nixpkgs/nixos-25.11";
+  inputs.erisvisionservices = {
+    url = "git+https://forgejo.c3voc.de/voc/erisvisionservices";
+    inputs.nixpkgs.follows = "/nixpkgs";
+    inputs.flake-utils.follows = "/flake-utils";
+  };
   inputs.flake-utils.url = "github:numtide/flake-utils";
   inputs.sops-nix = {
     url = "github:Mic92/sops-nix";
@@ -88,6 +93,7 @@
             sops-nix.nixosModules.sops
             home-manager.nixosModules.home-manager
             disko.nixosModules.disko
+            inputs.erisvisionservices.nixosModules.default
           ];
 
           deployment = {
