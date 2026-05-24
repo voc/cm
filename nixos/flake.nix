@@ -1,6 +1,7 @@
 {
   description = "c3voc nixOS config management";
 
+  inputs.nixpkgs-unstable.url = "nixpkgs/nixos-unstable";
   inputs.nixpkgs.url = "nixpkgs/nixos-25.11";
   inputs.erisvisionservices = {
     url = "git+https://forgejo.c3voc.de/voc/erisvisionservices";
@@ -53,12 +54,15 @@
   };
   outputs = { self, nixpkgs, flake-utils, sops-nix, home-manager, flake-compat, disko, ... }@inputs: (
     let
-      pkgs' = system: import nixpkgs {
+      pkgs'' = base: system: import base {
         inherit system;
         overlays = with nixpkgs.lib; mapAttrsToList (name: _: import ./overlays/${name}) (
           filterAttrs (name: type: type == "directory") (builtins.readDir ./overlays)
         );
       };
+
+      pkgs' = pkgs'' nixpkgs;
+      pkgs-unstable' = pkgs'' inputs.nixpkgs-unstable;
     in (
     {
       colmena = {
@@ -121,17 +125,18 @@
       };
     } //  flake-utils.lib.eachSystem ([ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin"]) (system: let
       pkgs = pkgs' system;
+      pkgs-unstable = pkgs-unstable' system;
     in {
       devShells.default = pkgs.mkShell {
         buildInputs = with pkgs; [
           age
-          colmena
+          pkgs-unstable.colmena
           git
           sops
           nebula
           sops-nix.packages.${system}.sops-init-gpg-key
-          nurl
-          git-lfs
+          pkgs-unstable.nurl
+          pkgs-unstable.git-lfs
           ssh-to-age
         ];
       };
