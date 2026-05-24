@@ -1,0 +1,7 @@
+subgroups = ["saal1", "saal2", "saal3", "servercase"]
+members = ["releasing", "loudness-rendering"]
+
+[metadata.event]
+name = "24. Gulaschprogrammiernacht"
+slug = "gpn24"
+schedule_json = "https://cfp.gulas.ch/gpn24/schedule/export/schedule.json"
