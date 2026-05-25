@@ -132,11 +132,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1779652138,
-        "narHash": "sha256-QG95jJeTDhmDamEDMA6sSMLPkWb6h2pxOFX4xW+gBnY=",
+        "lastModified": 1779731275,
+        "narHash": "sha256-sfAWuFAteDJ3dBijffPm/vQNWStb4cXNTZnyQMy7c/k=",
         "ref": "refs/heads/main",
-        "rev": "0dd0075d12af14076877ab8eb7e5b0bc569fd85d",
-        "revCount": 3,
+        "rev": "eed797804e3e33f1132cc27633307732382c2788",
+        "revCount": 4,
         "type": "git",
         "url": "https://forgejo.c3voc.de/voc/erisvisionservices"
       },
