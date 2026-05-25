@@ -39,6 +39,10 @@ defaults = {
 if node.os_version >= (11,):
     defaults['apt']['packages']['terminus'] = {}
 
+if node.os_version >= (13,):
+    defaults['apt']['packages']['cargo'] = {}
+    defaults['apt']['packages']['libgirepository-2.0-dev'] = {}
+
 @metadata_reactor.provides(
     'mixer-common/i3_layout',
 )
