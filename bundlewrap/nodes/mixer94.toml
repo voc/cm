@@ -36,9 +36,11 @@ rev = "2.4"
 
 [metadata.voctogui]
 high_dpi = false
-vaapi = true
+vaapi = false
 
 [metadata.bitfocus-companion]
 restrict-to = ["voc-internal", "voc-vpn", "172.19.164.0/23"]
 
-# TODO: get this to main
+[metadata.mixer-common]
+enable-irssi = false
+i3.font = 'pango:monospace 12'
