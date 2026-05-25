@@ -4,7 +4,7 @@ bundles = [
   'nodejs',
   'bitfocus-companion',
 ]
-groups = ["debian-bookworm"]
+groups = ["debian-trixie"]
 
 [metadata]
 nameservers = ["172.19.164.4"]
@@ -32,14 +32,13 @@ gateway4 = "172.19.164.1"
 ignore_power_switch = false
 
 [metadata.voctomix2]
-rev = "2.2"
+rev = "2.4"
 
 [metadata.voctogui]
 high_dpi = false
 vaapi = true
 
 [metadata.bitfocus-companion]
-version = 'v4.2.5'
 restrict-to = ["voc-internal", "voc-vpn", "172.19.164.0/23"]
 
 # TODO: get this to main

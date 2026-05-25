@@ -7,7 +7,10 @@ companion_version = parse(companion_version_str)
 
 startcmd_by_version = {
     # min (incl), max (excl)
-    (parse('3.5.0'), None): ' '.join(
+
+    # technically 3.5.0, but we don't support anything lower in the database
+    # credentials enforcer script
+    (parse('4.3.0'), None): ' '.join(
         [
             'node /opt/bitfocus-companion/dist/main.js',
             '--config-dir /var/opt/bitfocus-companion',
@@ -19,12 +22,6 @@ startcmd_by_version = {
         ]
     ),
 }
-
-update_cmd = ['yarn', 'ELECTRON=0 yarn dist']
-database_enforcer_script = 'sqlite-v3'
-
-if companion_version >= parse('4.0.0'):
-    database_enforcer_script = 'sqlite-v4'
 
 startcmd = None
 for (minver, maxver), cmd in startcmd_by_version.items():
@@ -104,7 +101,8 @@ actions['bitfocus-companion_run_yarn'] = {
         [
             'cd /opt/bitfocus-companion',
             'corepack enable',
-            *update_cmd,
+            'yarn',
+            'ELECTRON=0 yarn dist',
         ]
     ),
     'needs': {
@@ -129,7 +127,7 @@ directories['/var/opt/bitfocus-companion/companion'] = {
 
 # ---------- secrets management
 files['/var/opt/bitfocus-companion/merge-passwords'] = {
-    'source': f'merge-passwords-{database_enforcer_script}',
+    'source': f'merge-passwords',
     'owner': 'companion',
     'group': 'companion',
     'mode': '0755',

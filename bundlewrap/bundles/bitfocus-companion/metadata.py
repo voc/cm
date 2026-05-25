@@ -17,6 +17,7 @@ defaults = {
         },
     },
     'bitfocus-companion': {
+        'version': 'v4.3.2',
         'enforce_config': {
             'userconfig': {
                 # ensure correct password is set and password auth is
