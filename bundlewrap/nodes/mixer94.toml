@@ -43,3 +43,6 @@ restrict-to = ["voc-internal", "voc-vpn", "172.19.164.0/23"]
 
 [metadata.mixer-common]
 i3.font = 'pango:monospace 12'
+
+[metadata.grub.cmdline_linux]
+mitigations = 'off'
