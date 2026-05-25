@@ -44,13 +44,13 @@ ffmpeg -y -nostdin -hide_banner -re \
     -filter_hw_device vaapi0 \
 % endif
     -filter_complex "
-[0:v] hqdn3d\
+[0:v] \
 % if vaapi_enabled:
-    , format=nv12,hwupload \
+    format=nv12,hwupload \
 % endif
     [hd];\
 % if parallel_slide_streaming:
-    [1:v] fps=5, hqdn3d\
+    [1:v] fps=5 \
 % if vaapi_enabled:
     , format=nv12,hwupload,scale_vaapi=w=1024:h=576\
 % else:
@@ -102,9 +102,9 @@ ffmpeg -y -nostdin -hide_banner -re \
     -c:v h264_vaapi \
     -flags +cgop -aspect 16:9 \
 %   if parallel_slide_streaming:
-              -g:v:1 15 -qp:v:1 25 -maxrate:v:1 100k -bufsize:v:1 750k \
+              -g:v:1 75 -rc_mode VBR -b:v:1 100k \
 %   endif
-    -r:v:0 25 -g:v:0 75 -qp:v:0 21 -maxrate:v:0 4M -bufsize:v:0 18M \
+    -g:v:0 75 -rc_mode VBR -b:v:0 5M \
 % else:
     -c:v libx264 \
     -flags +cgop -aspect 16:9 \
