@@ -3,7 +3,6 @@ hostname = "172.19.164.93"
 bundles = [
   'nodejs',
   'bitfocus-companion',
-  "pygtk-atem-switcher",
 ]
 groups = ["debian-trixie"]
 
@@ -43,5 +42,4 @@ vaapi = false
 restrict-to = ["voc-internal", "voc-vpn", "172.19.164.0/23"]
 
 [metadata.mixer-common]
-enable-irssi = false
 i3.font = 'pango:monospace 12'
