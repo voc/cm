@@ -42,6 +42,7 @@ if node.os_version >= (11,):
 if node.os_version >= (13,):
     defaults['apt']['packages']['cargo'] = {}
     defaults['apt']['packages']['libgirepository-2.0-dev'] = {}
+    defaults['apt']['packages']['gstreamer1.0-libav'] = {}
 
 @metadata_reactor.provides(
     'mixer-common/i3_layout',
