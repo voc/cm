@@ -3,6 +3,7 @@ hostname = "172.19.164.93"
 bundles = [
   'nodejs',
   'bitfocus-companion',
+  "pygtk-atem-switcher",
 ]
 groups = ["debian-trixie"]
 
@@ -21,11 +22,11 @@ gateway4 = "172.19.164.1"
 #gateway4 = "10.73.0.254"
 #dhcp = true
 
-#[metadata.pygtk-atem-switcher.atem]
-#ip = "10.73.94.40"
-#settings.inputs.input1 = "In1"
-#settings.inputs.input2 = "In2"
-#settings.inputs.input3 = "In3"
+[metadata.pygtk-atem-switcher.atem]
+ip = "10.73.94.40"
+settings.inputs.input1 = "In1"
+settings.inputs.input2 = "In2"
+settings.inputs.input3 = "In3"
 
 [metadata.systemd]
 # power button handling is disabled for mixers by default
