@@ -2,6 +2,7 @@ bundles = [
     "encoder-common",
     "mdadm",
     "nginx",
+    "proxy-concat-tools",
     "samba",
     "zfs",
     "vsftpd",

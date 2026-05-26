@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+# vim: tabstop=4 shiftwidth=4 expandtab
+
+import argparse
+import datetime
+import re
+from pathlib import Path
+from typing import Optional, Tuple
+from dataclasses import dataclass
+import subprocess
+import json
+import sys
+import shutil
+import shlex
+
+proxy_file_suffix = 'S03.MP4'
+
+
+def convert_timestamp(input: str) -> datetime.datetime:
+    m = re.fullmatch(r'(?:(?P<date>(?P<year>\d{2,4})-\d{1,2}-\d{1,2})[ tT])?(?P<time>\d{1,2}:\d{1,2}(?::(?P<seconds>\d{1,2}))?)', input)
+    date = m['date'] or datetime.date.today().strftime('%Y-%m-%d')
+    time = m['time'] + (':00' if m['seconds'] is None else '')
+    format = f'{'%y' if m['year'] is not None and len(m['year']) == 2 else '%Y'}-%m-%d %H:%M:%S'
+    datetime_str = f'{date} {time}'
+    dt = datetime.datetime.strptime(datetime_str, format)
+    return dt.replace(tzinfo=dt.astimezone().tzinfo)
+
+class AutoValue:
+    pass
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="concatenate camera proxy recording chunks and optionally extract the audio track",
+        epilog="""
+The start and end time must be specified in the format '[YYYY-MM-DD ]hh:mm[:ss]', a literal 'T' can be used instead of the space character to separate date and time
+Examples: '2026-04-13 17:56:00', '17:56:00', '17:56', '2026-04-13 17:56', 2026-04-13T17:56
+If no date is specified then the current date is used.
+
+The concatenated file may extend further than the start and end time (if the chunk that contains the start/end time is not aligned with it) or may not include the start/end time if the recording does not extend to the specified times.
+
+If only start or only end is set then the entire recording from the start point or up to the end point is used, if neither is specified
+then the entire most recent recording is used. In both cases --allow-unbounded must be specified as it likely creates huge output files.
+    """.strip(),
+        formatter_class=argparse.RawTextHelpFormatter,
+    )
+
+    parser.add_argument('input', metavar='INPUT-DIR', type=Path, help="path to the source directory containing the video chunks")
+    parser.add_argument('output', metavar='OUTPUT-FILE', type=Path, help="output file path")
+    parser.add_argument('-s', '--start', action='store', type=convert_timestamp, help="start time")
+    parser.add_argument('-e', '--end', action='store', type=convert_timestamp, help="end time")
+    parser.add_argument('-a', '--audio', metavar='CODEC', action='store', nargs='?', type=str, default=False, const=AutoValue, help="extract only the audio stream, optionally specify the codec")
+    parser.add_argument('-r', '--resample-audio', action='store_true', help='resample the extracted audio (requires --audio)')
+    parser.add_argument('--mtime', action='store_true', help="use filesystem modification timestamp instead of metadata creation timestamp")
+    parser.add_argument('--force-ffmpeg', action='store_true', help="use ffmpeg for video concatenation even if MP4Box is available")
+    parser.add_argument('--allow-unbounded', action='store_true', help="allow concatenation without a start or end time")
+    parser.add_argument('--clip', action='store', type=str, default=None, help="only use files with given clip prefix (the part before the _ in the chunk filenames)")
+    parser.add_argument('-f', '--force', action='store_true', default=False, help="override existing output file without prompting")
+    parser.add_argument('--dry-run', action='store_true', default=False, help="do not concatenate/extract, only print the commands for it")
+    parser.add_argument('-q', '--quiet', action='store_true', default=False, help="do not show ffmpeg/mp4box output")
+    
+    args = parser.parse_args()
+
+    if args.resample_audio and not args.audio:
+        parser.error('--resample-audio requires --audio')
+
+    if (args.start is None or args.end is None) and not args.allow_unbounded:
+        parser.error('either --allow-unbounded or both of --start and --end are required')
+
+    if args.start is not None and args.end is not None and args.start >= args.end:
+        parser.error('--start must be before --end')
+
+    return args
+
+@dataclass(slots=True)
+class ClipMeta:
+    chunk_length: datetime.timedelta
+    start: datetime.datetime
+    end: datetime.datetime
+
+@dataclass(slots=True)
+class Clip:
+    name: str
+    first_chunk: int
+    last_chunk: int
+    meta: Optional[ClipMeta] = None
+
+    def chunk_filename(self, chunk_idx: int) -> str:
+        return f'{self.name}_{chunk_idx:03d}{proxy_file_suffix}'
+    
+
+def collect_clips(input_dir: Path, only_clip_name: Optional[str]) -> list[Clip]:
+    clips = {}
+    for file in input_dir.iterdir():
+        if not file.is_file() or not file.name.endswith(proxy_file_suffix):
+            continue
+        [clip_name, chunk_name] = file.name.removesuffix(proxy_file_suffix).rsplit('_', 1)
+        if only_clip_name is not None and clip_name != only_clip_name:
+            continue
+        chunk_number = int(chunk_name)
+        if clip_name not in clips:
+            clips[clip_name] = Clip(name=clip_name, first_chunk=chunk_number, last_chunk=chunk_number)
+        else:
+            clips[clip_name].first_chunk = min(clips[clip_name].first_chunk, chunk_number)
+            clips[clip_name].last_chunk = max(clips[clip_name].last_chunk, chunk_number)
+
+    return sorted(clips.values(), key=lambda clip: clip.name)
+
+class NoSelectedClipsException(Exception):
+    def __init__(self, all_clips: list[Clip]):
+        self.all_clips = all_clips
+
+class MultipleSelectedClipsException(Exception):
+    def __init__(self, clips: list[Clip]):
+        self.clips = clips
+
+
+def collect_files(input_dir: Path, start: Optional[datetime.datetime], end: Optional[datetime.datetime], clip: Optional[str], use_mtime: bool, use_mediainfo: bool, print_clip: bool) -> list[Path]:
+    clips = collect_clips(input_dir, clip)
+    selected_clips = []
+    for clip in clips:
+        clip.meta = get_clip_meta(input_dir, clip, use_mtime, use_mediainfo)
+        if (start is None or start < clip.meta.end) and (end is None or end > clip.meta.start):
+            selected_clips.append(clip)
+
+    if len(selected_clips) == 0:
+        raise NoSelectedClipsException(clips)
+    if len(selected_clips) > 1:
+        raise MultipleSelectedClipsException(selected_clips)
+
+    if print_clip:
+        print_clips(selected_clips)
+
+    clip = selected_clips[0]
+
+    if start is None or start <= clip.meta.start:
+        first_chunk = clip.first_chunk
+    else:
+        first_chunk = clip.first_chunk + (start - clip.meta.start) // clip.meta.chunk_length
+
+    if end is None or end >= clip.meta.end:
+        last_chunk = clip.last_chunk
+    else:
+        last_chunk = clip.first_chunk + (end - clip.meta.start) // clip.meta.chunk_length
+
+    if first_chunk > last_chunk:
+        raise Exception(f'wtf, first chunk ({first_chunk}) is after last chunk ({last_chunk})')
+
+    print(f'Concatenating chunks {clip.chunk_filename(first_chunk)} through {clip.chunk_filename(last_chunk)}')
+    first_meta = get_chunk_meta(input_dir / clip.chunk_filename(first_chunk), use_mtime, use_mediainfo)
+    last_meta = get_chunk_meta(input_dir / clip.chunk_filename(last_chunk), use_mtime, use_mediainfo)
+    print(f'Start: {first_meta.start}, End: {last_meta.start + last_meta.duration}, Duration: {(last_meta.start + last_meta.duration - first_meta.start)}')
+
+    return [input_dir / clip.chunk_filename(chunk_idx) for chunk_idx in range(first_chunk, last_chunk + 1)]
+
+def get_mediainfo(file: Path) -> Tuple[dict, dict]:
+    mediainfo_json = subprocess.check_output(['mediainfo', '--Output=JSON', str(file)])
+    mediainfo_data = json.loads(mediainfo_json)
+    general = None
+    rtmd = None
+    for track in mediainfo_data['media']['track']:
+        if track['@type'] == 'General':
+            general = track
+        elif track['@type'] == 'Other' and track['CodecID'] == 'rtmd':
+            rtmd = track
+
+    if general is None:
+        raise Exception('mediainfo output does not contain General track')
+    if rtmd is None:
+        raise Exception('mediainfo output does not contain RTMD track')
+
+    return (general, rtmd)
+
+def get_ffprobe(file: Path) -> dict:
+    ffprobe_json = subprocess.check_output(['ffprobe', '-show_format', '-hide_banner', '-output_format', 'json', str(file)], stderr=subprocess.DEVNULL)
+    ffprobe_data = json.loads(ffprobe_json)
+    return ffprobe_data['format']
+
+def get_timestamp_with_mtime(path: Path) -> datetime.datetime:
+    return datetime.datetime.fromunixtimestamp(path.stat().st_mtime)
+
+def get_timestamp_with_metadata(path: Path) -> datetime.datetime:
+    import subprocess
+    import json
+    ffprobe_json = subprocess.check_output(['ffprobe' '-show_format' '-hide_banner' '-output_format' 'json', str(path.absolute())])
+    ffprobe_data = json.loads(ffprobe_json)
+    return datetime.datetime.utcfromtimestamp(ffprobe_data['format']['tags']['creation_time'])
+
+@dataclass
+class Timecode:
+    seconds: int
+    frames: int
+
+    @staticmethod
+    def parse(input: str) -> 'Timecode':
+        [hours, minutes, seconds, frames] = [int(x) for x in input.split(':')]
+        return Timecode(seconds=hours * 3600 + minutes * 60 + seconds, frames=frames)
+
+    def timedelta(self, fps: float) -> datetime.timedelta:
+        return datetime.timedelta(seconds=self.seconds + self.frames / fps)
+
+
+@dataclass
+class ChunkMeta:
+    start: datetime.datetime
+    duration: datetime.timedelta
+    start_timecode: Optional[Timecode] = None
+    framerate: Optional[float] = None
+
+def get_chunk_meta_mediainfo(path: Path, use_mtime: bool) -> ChunkMeta:
+    (general, rtmd) = get_mediainfo(path)
+    framerate = float(general['FrameRate'])
+    duration = datetime.timedelta(seconds=int(general['FrameCount']) / framerate)
+
+    if use_mtime:
+        mtime = datetime.datetime.fromtimestamp(path.stat().st_mtime, datetime.UTC)
+        start = mtime - duration
+    else:
+        encoded_date_str = general['Encoded_Date']
+        if not encoded_date_str.endswith(' UTC'):
+            raise Exception(f' Encoded Date in chunk {path} is not UTC')
+        encoded_date_str = encoded_date_str.removesuffix(' UTC')
+        start = datetime.datetime.strptime(encoded_date_str, '%Y-%m-%d %H:%M:%S').replace(tzinfo=datetime.UTC)
+
+    start_timecode = Timecode.parse(rtmd['TimeCode_FirstFrame'])
+    
+    return ChunkMeta(start, duration, start_timecode, framerate)
+
+def get_chunk_meta_ffprobe(path: Path, use_mtime: bool) -> ChunkMeta:
+    data = get_ffprobe(path)
+    duration = datetime.timedelta(seconds=float(data['duration']))
+
+    if use_mtime:
+        mtime = datetime.datetime.fromtimestamp(path.stat().st_mtime, datetime.UTC)
+        start = mtime - duration
+    else:
+        start = datetime.datetime.fromisoformat(data['tags']['creation_time'])
+
+    return ChunkMeta(start, duration)
+
+def get_chunk_meta(path: Path, use_mtime: bool, use_mediainfo: bool) -> ChunkMeta:
+    if use_mediainfo:
+        return get_chunk_meta_mediainfo(path, use_mtime)
+    else:
+        return get_chunk_meta_ffprobe(path, use_mtime)
+
+def get_clip_meta(input_dir: Path, clip: Clip, use_mtime: bool, use_mediainfo: bool) -> ClipMeta:
+    first_chunk_meta = get_chunk_meta(input_dir / clip.chunk_filename(clip.first_chunk), use_mtime, use_mediainfo)
+    last_chunk_meta = get_chunk_meta(input_dir / clip.chunk_filename(clip.last_chunk), use_mtime, use_mediainfo)
+
+    start = first_chunk_meta.start
+    if use_mediainfo:
+        end = start + last_chunk_meta.start_timecode.timedelta(last_chunk_meta.framerate) - first_chunk_meta.start_timecode.timedelta(first_chunk_meta.framerate) + last_chunk_meta.duration
+    else:
+        end = last_chunk_meta.start + last_chunk_meta.duration
+
+    chunk_duration = (end - start) / (clip.last_chunk - clip.first_chunk)
+
+    return ClipMeta(chunk_duration, start, end)
+
+def concat_video_ffmpeg(files: list[Path], output_path: Path, quiet: bool, dry_run: bool):
+    cmd = ['ffmpeg', '-nostdin', '-hide_banner', '-y', '-i', '-', '-map', '0:v', '-map', '0:a', '-c', 'copy', str(output_path)]
+    print(f'running command: {shlex.join(cmd)}')
+    if not dry_run:
+        concat_proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL if quiet else None, stderr=subprocess.DEVNULL if quiet else None)
+
+    for file in files:
+        cmd = ['ffmpeg', '-nostdin', '-hide_banner', '-i', str(file), '-map', '0:v', '-map', '0:a', '-c', 'copy', '-f', 'mpegts', '-']
+        print(f'running command: {shlex.join(cmd)}')
+        if not dry_run:
+            p = subprocess.Popen(cmd, stdout=concat_proc.stdin, stderr=subprocess.DEVNULL if quiet else None)
+            exit_code = p.wait()
+            if exit_code != 0:
+                print('ffmpeg failed')
+                sys.exit(1)
+
+    if not dry_run:
+        concat_proc.stdin.close()
+        exit_code = concat_proc.wait()
+        if exit_code != 0:
+            print('ffmpeg failed')
+            sys.exit(1)
+
+def concat_video_mp4box(files: list[Path], output_path: Path, quiet: bool, dry_run: bool):
+    import os
+    memfd = os.memfd_create('mp4box playlist', flags=0)
+    with open(memfd, 'w+') as f:
+        for file in files:
+            f.write(f'{file.absolute()}\n')
+        cmd = ['MP4Box', '-catpl', '/proc/self/fd/3', '-new', str(output_path)]
+        print(f'running command: {shlex.join(cmd)}')
+        print("playlist file:")
+        f.seek(0)
+        print(f.read())
+        if not dry_run:
+            p = subprocess.Popen(cmd, pass_fds=(memfd,), stdout=subprocess.DEVNULL if quiet else None, stderr=subprocess.DEVNULL if quiet else None)
+
+    if not dry_run:
+        exit_code = p.wait()
+        if exit_code != 0:
+            print('MP4box failed')
+            sys.exit(1)
+    
+    
+def concat_audio(files: list[Path], output_path: Path, resample: bool, codec: str, quiet: bool, dry_run: bool):
+    cmd = ['ffmpeg', '-y', '-nostdin', '-hide_banner', '-f', 'concat', '-safe', '0', '-i', '/proc/self/fd/0']
+    if resample:
+        cmd += ['-af', 'aresample']
+    cmd += ['-map', '0:a:0', '-c:a', codec, str(output_path)]
+    print(f'running command: {shlex.join(cmd)}')
+    print('stdin:')
+    if not dry_run:
+        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, text=True, stdout=subprocess.DEVNULL if quiet else None, stderr=subprocess.DEVNULL if quiet else None)
+    
+    for file in files:
+        print(f'file {file.absolute()}')
+        if not dry_run:
+            p.stdin.write(f'file {file.absolute()}\n')
+
+    if not dry_run:
+        p.stdin.close()
+        exit_code = p.wait()
+        if exit_code != 0:
+            print('ffmpeg failed')
+            sys.exit(1)
+
+def print_clips(clips: list[Clip]):
+    for clip in clips:
+         print(f'{clip.name}: from {clip.meta.start.astimezone():%Y-%m-%d %H:%M:%S} ({clip.chunk_filename(clip.first_chunk)}) to {clip.meta.end.astimezone():%Y-%m-%d %H:%M:%S} ({clip.chunk_filename(clip.last_chunk)}) (Duration: {datetime.timedelta(seconds=round((clip.meta.end - clip.meta.start).total_seconds()))})')
+
+
+def main(args: argparse.Namespace):
+    use_mediainfo = shutil.which('mediainfo') is not None
+    try:
+        files = collect_files(input_dir=args.input, start=args.start, end=args.end, clip=args.clip, use_mtime=args.mtime, use_mediainfo=use_mediainfo, print_clip=args.dry_run)
+    except NoSelectedClipsException as e:
+        print('no clips fall within the selected time range')
+        print('found the following clips:')
+        print_clips(e.all_clips)
+        sys.exit(1)
+    except MultipleSelectedClipsException as e:
+        print('multiple clips fall within the selected time range:')
+        print_clips(e.clips)
+        print('narrow the time range or select a specific clip with --clip')
+        sys.exit(1)
+
+    if args.output.exists() and not args.force and not args.dry_run:
+        while True:
+            overwrite = input('The specified output file already exists. Do you want to overwrite it? [y/N] ')
+            if overwrite.lower() == 'y':
+                break
+            elif overwrite == '' or overwrite.lower() == 'n':
+                sys.exit(0)
+    
+    if args.audio:
+        codec = args.audio
+        if codec is AutoValue:
+            if args.output.name.lower().endswith(".wav"):
+                codec = "pcm_s24le"
+            else:
+                codec = "copy"
+
+        concat_audio(files, output_path=args.output, resample=args.resample_audio, codec=codec, quiet=args.quiet, dry_run=args.dry_run)
+    elif args.force_ffmpeg or shutil.which('MP4Box') is None:
+        concat_video_ffmpeg(files, output_path=args.output, quiet=args.quiet, dry_run=args.dry_run)
+    else:
+        concat_video_mp4box(files, output_path=args.output, quiet=args.quiet, dry_run=args.dry_run)
+
+if __name__ == '__main__':
+    main(parse_args())
