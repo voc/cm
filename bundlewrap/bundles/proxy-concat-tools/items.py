@@ -1,3 +1,3 @@
-files['/usr/local/sbin/proxy-concat'] = {
+files['/usr/local/bin/proxy-concat'] = {
     'mode': 755,
 }
