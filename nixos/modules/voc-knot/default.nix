@@ -51,6 +51,7 @@ in
         };
       };
       users.users.telegraf.extraGroups = ["knot"];
+      users.users.knot.home = mkForce "/var/lib/knot/home";
       environment.etc."telegraf/dns-stats.py".mode = "0755";
       environment.etc."telegraf/dns-stats.py".text = ''
         #!/run/current-system/sw/bin/python3
