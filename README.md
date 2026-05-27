@@ -1,5 +1,8 @@
 # C3VOC central config management repository
 
+> [!Important]
+> This repository has been moved to our forgejo instance. [You can find it here](https://forgejo.c3voc.de/voc/cm).
+
 ## What's in here?
 
 This repository contains all configuration for c3voc systems which are
